@@ -111,10 +111,19 @@ await audioPlayer.initialize()
   const session = await ai.live.connect({
     model: 'gemini-3.8-live',
     config: {
-    responseModalities: [Modality.AUDIO],
-    inputAudioTranscription: {},
-    outputAudioTranscription: {},
-  },
+      responseModalities: [Modality.AUDIO],
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          disabled: true,
+        },
+      },
+
+
+    },
+
+
     callbacks: {
       onopen() {
         console.log('Gemini Live connected')
@@ -136,8 +145,22 @@ if (serverContent?.inputTranscription) {
   )
 }
 
-  // Capture the candidate's spoken answer.
-  const transcription = serverContent?.inputTranscription?.text
+ // Capture the candidate's spoken answer securely.
+  let transcription = serverContent?.inputTranscription?.text
+
+  if (!transcription && serverContent?.inputTranscription?.parts) {
+    transcription = serverContent.inputTranscription.parts
+      .map((p) => p.text)
+      .filter(Boolean)
+      .join(' ')
+  }
+
+  if (!transcription && serverContent?.userTurn?.parts) {
+    transcription = serverContent.userTurn.parts
+      .map((p) => p.text)
+      .filter(Boolean)
+      .join(' ')
+  }
 
   if (transcription) {
     console.log('Candidate said:', transcription)

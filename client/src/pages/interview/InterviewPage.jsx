@@ -16,12 +16,15 @@ function InterviewPage() {
   setOnTurnComplete,
   setOnTranscript,
   setOnOutputTranscription,
+  clearTranscript,
   mute,
   unmute,
   stop,
+  transcript,
   isConnected,
   isListening,
   isMuted,
+  endCandidateTurn,
 } = useVoiceInterview()
     const location = useLocation()
     const navigate = useNavigate()
@@ -31,6 +34,8 @@ function InterviewPage() {
     const questionLoadStartedRef = useRef(false)
     const outputTranscriptionRef = useRef('')
     const savedAnswerQuestionIdsRef = useRef(new Set())
+    const answerTranscriptionRef = useRef({})
+    const savingAnswerRef = useRef(false)
     const questionNumberRef = useRef(1)
     const activeQuestionIdRef = useRef(null)
     const savingQuestionRef = useRef(false)
@@ -172,35 +177,18 @@ useEffect(() => {
 }, [setOnTurnComplete])
 
 useEffect(() => {
-  setOnTranscript((text) => {
-    const answerText = text.trim()
-    const currentQuestionId = activeQuestionIdRef.current
+    setOnTranscript((text) => {
+      const currentQuestionId = activeQuestionIdRef.current
+      if (!text || !currentQuestionId) return
 
-    if (!answerText || !currentQuestionId) {
-      return
-    }
+      // Accumulate text properly for the active question
+      const previousText = answerTranscriptionRef.current[currentQuestionId] || ''
+      answerTranscriptionRef.current[currentQuestionId] = previousText
+        ? `${previousText} ${text.trim()}`
+        : text.trim()
+    })
+  }, [setOnTranscript])
 
-    if (savedAnswerQuestionIdsRef.current.has(currentQuestionId)) {
-      return
-    }
-
-    savedAnswerQuestionIdsRef.current.add(currentQuestionId)
-
-    void (async () => {
-      try {
-        const savedAnswer = await createAnswer(supabase, {
-          question_id: currentQuestionId,
-          answer_text: answerText,
-        })
-
-        console.log('Answer saved successfully:', savedAnswer)
-      } catch (error) {
-        savedAnswerQuestionIdsRef.current.delete(currentQuestionId)
-        console.error('Failed to save interview answer:', error)
-      }
-    })()
-  })
-}, [setOnTranscript, supabase])
 
 useEffect(() => {
   setOnOutputTranscription((text, metadata) => {
@@ -260,6 +248,7 @@ useEffect(() => {
         questionNumberRef.current = nextQuestionNumber + 1
         activeQuestionIdRef.current = insertedQuestion.id
         setQuestionId(insertedQuestion.id)
+        setInterviewState('candidate-turn')
 
         console.log('Follow-up question saved:', insertedQuestion)
       } catch (error) {
@@ -298,6 +287,65 @@ useEffect(() => {
     void stop()
   }
 }, [stop])
+
+
+
+async function handleEndAnswer() {
+    const currentQuestionId = activeQuestionIdRef.current
+
+    if (!currentQuestionId) {
+      console.error('Cannot save answer: no active question ID found.')
+      return
+    }
+
+    if (
+      savedAnswerQuestionIdsRef.current.has(currentQuestionId) ||
+      savingAnswerRef.current
+    ) {
+      console.warn('Answer already saved for this question.')
+      return
+    }
+
+    savingAnswerRef.current = true
+    mute()
+    setInterviewState('processing')
+
+    try {
+      // Wait 2.5 seconds to let the final transcription chunk arrive from Gemini
+      await new Promise((resolve) => setTimeout(resolve, 2500))
+
+      let answerText = (
+        answerTranscriptionRef.current[currentQuestionId] ||
+        transcript ||
+        ''
+      ).trim()
+
+      if (!answerText) {
+        answerText = 'No speech captured.'
+      }
+
+      savedAnswerQuestionIdsRef.current.add(currentQuestionId)
+
+      const savedAnswer = await createAnswer(supabase, {
+        question_id: currentQuestionId,
+        answer_text: answerText,
+      })
+
+      console.log('Successfully saved answer for question:', currentQuestionId, savedAnswer)
+
+      clearTranscript()
+      delete answerTranscriptionRef.current[currentQuestionId]
+      endCandidateTurn()
+    } catch (error) {
+      savedAnswerQuestionIdsRef.current.delete(currentQuestionId)
+      console.error('Failed to save interview answer:', error)
+      setInterviewState('candidate-turn')
+    } finally {
+      savingAnswerRef.current = false
+    }
+  }
+
+
 
 
 async function handleEndInterview() {
@@ -518,6 +566,16 @@ console.log('Current interview ID:', interviewId)
         <p className="mt-2 text-sm text-[#B3CFE5]/60">
             Click the microphone to mute and stop sending audio.
         </p>
+
+        <button
+          type="button"
+          onClick={() => {
+          void handleEndAnswer()
+        }}
+    className="mt-6 rounded-lg bg-red-500 px-6 py-3 font-semibold text-white transition-colors hover:bg-red-600"
+>
+    End Answer
+</button>
     </>
 )}  
 
