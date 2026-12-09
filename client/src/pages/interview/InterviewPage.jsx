@@ -291,61 +291,56 @@ useEffect(() => {
 
 
 async function handleEndAnswer() {
-    const currentQuestionId = activeQuestionIdRef.current
+  const currentQuestionId = activeQuestionIdRef.current
 
-    if (!currentQuestionId) {
-      console.error('Cannot save answer: no active question ID found.')
-      return
-    }
-
-    if (
-      savedAnswerQuestionIdsRef.current.has(currentQuestionId) ||
-      savingAnswerRef.current
-    ) {
-      console.warn('Answer already saved for this question.')
-      return
-    }
-
-    savingAnswerRef.current = true
-    mute()
-    setInterviewState('processing')
-
-    try {
-      // Wait 2.5 seconds to let the final transcription chunk arrive from Gemini
-      await new Promise((resolve) => setTimeout(resolve, 2500))
-
-      let answerText = (
-        answerTranscriptionRef.current[currentQuestionId] ||
-        transcript ||
-        ''
-      ).trim()
-
-      if (!answerText) {
-        answerText = 'No speech captured.'
-      }
-
-      savedAnswerQuestionIdsRef.current.add(currentQuestionId)
-
-      const savedAnswer = await createAnswer(supabase, {
-        question_id: currentQuestionId,
-        answer_text: answerText,
-      })
-
-      console.log('Successfully saved answer for question:', currentQuestionId, savedAnswer)
-
-      clearTranscript()
-      delete answerTranscriptionRef.current[currentQuestionId]
-      endCandidateTurn()
-    } catch (error) {
-      savedAnswerQuestionIdsRef.current.delete(currentQuestionId)
-      console.error('Failed to save interview answer:', error)
-      setInterviewState('candidate-turn')
-    } finally {
-      savingAnswerRef.current = false
-    }
+  if (!currentQuestionId) {
+    console.error('Cannot save answer: no active question ID found.')
+    return
   }
 
+  if (
+    savedAnswerQuestionIdsRef.current.has(currentQuestionId) ||
+    savingAnswerRef.current
+  ) {
+    console.warn('Answer already saved for this question.')
+    return
+  }
 
+  savingAnswerRef.current = true
+  setInterviewState('processing')
+  endCandidateTurn()
+
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+
+    const rawText = (
+      answerTranscriptionRef.current[currentQuestionId] ||
+      transcript ||
+      ''
+    ).trim()
+
+    const answerText = rawText || 'No speech captured.'
+
+    savedAnswerQuestionIdsRef.current.add(currentQuestionId)
+
+    const savedAnswer = await createAnswer(supabase, {
+      question_id: currentQuestionId,
+      answer_text: answerText,
+    })
+
+    console.log('Successfully saved answer for question:', currentQuestionId, savedAnswer)
+
+    clearTranscript()
+    delete answerTranscriptionRef.current[currentQuestionId]
+    setInterviewState('candidate-turn')
+  } catch (error) {
+    savedAnswerQuestionIdsRef.current.delete(currentQuestionId)
+    console.error('Failed to save interview answer:', error)
+    setInterviewState('candidate-turn')
+  } finally {
+    savingAnswerRef.current = false
+  }
+}
 
 
 async function handleEndInterview() {
