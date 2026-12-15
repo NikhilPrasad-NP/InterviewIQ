@@ -1,64 +1,122 @@
-import React, { useState } from 'react'
-import { UserButton, useUser } from '@clerk/react'
-import { Clock3, Plus, Sparkles, ClipboardList, Star, Award, Timer, Lightbulb, Brain, MessageSquareText, Building2, ChevronRight, } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { UserButton, useAuth, useUser } from '@clerk/react'
+import { Clock3, Plus, Sparkles, ClipboardList, Star, Award, Timer, Lightbulb, Brain, MessageSquareText, Building2, ChevronRight } from 'lucide-react'
 import AppSidebar from './AppSidebar'
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, } from 'recharts'
-import { SidebarProvider, SidebarInset, SidebarTrigger, } from '@/components/ui/sidebar'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useNavigate } from 'react-router-dom'
+import { createSupabaseClient } from '@/lib/supabase'
 
 function DashboardPage() {
   const { user } = useUser()
   const navigate = useNavigate()
+  const { getToken } = useAuth()
+  const supabase = useMemo(() => createSupabaseClient(getToken), [getToken])
+  const [completedInterviews, setCompletedInterviews] = useState([])
+
+  useEffect(() => {
+    if (!user?.id) return
+
+    let isMounted = true
+
+    async function fetchDashboardInterviews() {
+      try {
+        const { data, error } = await supabase
+          .from('interviews')
+          .select('id, status, duration, score, created_at')
+          .eq('clerk_user_id', user.id)
+          .eq('status', 'completed')
+          .order('created_at', { ascending: false })
+
+        if (error) throw error
+        if (isMounted) {
+          setCompletedInterviews(data || [])
+        }
+      } catch (error) {
+        console.error('Error fetching dashboard interviews:', error)
+      }
+    }
+
+    fetchDashboardInterviews()
+
+    return () => {
+      isMounted = false
+    }
+  }, [supabase, user?.id])
+
+  const stats = useMemo(() => {
+    const totalInterviews = completedInterviews.length
+
+    const validScores = completedInterviews
+      .filter((row) => row.score !== null && row.score !== undefined && row.score !== '')
+      .map((row) => Number(row.score))
+      .filter((score) => !Number.isNaN(score) && score >= 0 && score <= 10)
+
+    const averageScore =
+      validScores.length > 0
+        ? (validScores.reduce((sum, score) => sum + score, 0) / validScores.length).toFixed(1)
+        : '0.0'
+
+    const bestScore =
+      validScores.length > 0
+        ? Math.max(...validScores).toFixed(1)
+        : '0.0'
+
+    const totalMinutes = completedInterviews.reduce(
+      (sum, row) => sum + (Number(row.duration) || 0),
+      0
+    )
+
+    const practiceTime =
+      totalMinutes === 0
+        ? '0h'
+        : totalMinutes < 60
+          ? `${totalMinutes}m`
+          : `${(totalMinutes / 60).toFixed(1)}h`
+
+    return {
+      totalInterviews,
+      averageScore,
+      bestScore,
+      practiceTime,
+    }
+  }, [completedInterviews])
   const firstName = user?.firstName || 'there'
   const [practiceRange, setPracticeRange] = useState('7')
-  const practiceData7Days = [
-    { day: 'Mon', interviews: 2 },
-    { day: 'Tue', interviews: 4 },
-    { day: 'Wed', interviews: 1 },
-    { day: 'Thu', interviews: 5 },
-    { day: 'Fri', interviews: 3 },
-    { day: 'Sat', interviews: 6 },
-    { day: 'Sun', interviews: 4 },
-  ]
+  const practiceData = useMemo(() => {
+    const daysCount = practiceRange === '30' ? 30 : 7
+    const countsByDate = new Map()
 
-  const practiceData30Days = [
-    { day: '1', interviews: 1 },
-    { day: '2', interviews: 2 },
-    { day: '3', interviews: 0 },
-    { day: '4', interviews: 3 },
-    { day: '5', interviews: 1 },
-    { day: '6', interviews: 4 },
-    { day: '7', interviews: 2 },
-    { day: '8', interviews: 0 },
-    { day: '9', interviews: 3 },
-    { day: '10', interviews: 5 },
-    { day: '11', interviews: 2 },
-    { day: '12', interviews: 1 },
-    { day: '13', interviews: 4 },
-    { day: '14', interviews: 3 },
-    { day: '15', interviews: 0 },
-    { day: '16', interviews: 2 },
-    { day: '17', interviews: 1 },
-    { day: '18', interviews: 5 },
-    { day: '19', interviews: 3 },
-    { day: '20', interviews: 2 },
-    { day: '21', interviews: 4 },
-    { day: '22', interviews: 1 },
-    { day: '23', interviews: 0 },
-    { day: '24', interviews: 3 },
-    { day: '25', interviews: 2 },
-    { day: '26', interviews: 5 },
-    { day: '27', interviews: 1 },
-    { day: '28', interviews: 3 },
-    { day: '29', interviews: 2 },
-    { day: '30', interviews: 4 },
-  ]
+    for (const row of completedInterviews) {
+      if (!row?.created_at) continue
+      const parsed = new Date(row.created_at)
+      if (Number.isNaN(parsed.getTime())) continue
 
-  const practiceData =
-    practiceRange === '7'
-      ? practiceData7Days
-      : practiceData30Days
+      const key = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`
+      countsByDate.set(key, (countsByDate.get(key) || 0) + 1)
+    }
+
+    const result = []
+    const now = new Date()
+
+    for (let offset = daysCount - 1; offset >= 0; offset -= 1) {
+      const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset)
+      const key = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`
+
+      const label =
+        daysCount === 7
+          ? targetDate.toLocaleDateString('en-US', { weekday: 'short' })
+          : String(targetDate.getDate())
+
+      result.push({
+        day: label,
+        interviews: countsByDate.get(key) || 0,
+      })
+    }
+
+    return result
+  }, [completedInterviews, practiceRange])
   const practiceRanges = [
     {
       label: 'Last 7 Days',
@@ -133,6 +191,7 @@ function DashboardPage() {
 
             <button
               type="button"
+              onClick={() => navigate('/interview/setup')}
               className="flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#B3CFE5] px-3 text-sm font-semibold text-[#0A1832] transition hover:bg-[#F6FAFD]"
             >
               <Plus size={18} />
@@ -198,7 +257,7 @@ function DashboardPage() {
                 </p>
 
                 <p className="mt-1 text-2xl font-bold text-[#F6FAFD]">
-                  0
+                  {stats.totalInterviews}
                 </p>
               </div>
 
@@ -214,7 +273,7 @@ function DashboardPage() {
                 </p>
 
                 <p className="mt-1 text-2xl font-bold text-[#F6FAFD]">
-                  0.0
+                  {stats.averageScore}
                   <span className="ml-1 text-sm font-medium text-[#B3CFE5]/70">
                     /10
                   </span>
@@ -233,7 +292,7 @@ function DashboardPage() {
                 </p>
 
                 <p className="mt-1 text-2xl font-bold text-[#F6FAFD]">
-                  0.0
+                  {stats.bestScore}
                 </p>
               </div>
 
@@ -249,7 +308,7 @@ function DashboardPage() {
                 </p>
 
                 <p className="mt-1 text-2xl font-bold text-[#F6FAFD]">
-                  0h
+                  {stats.practiceTime}
                 </p>
               </div>
 
@@ -341,7 +400,7 @@ function DashboardPage() {
                         dataKey="interviews"
                         fill="#4A7FA7"
                         radius={[5, 5, 0, 0]}
-                        barSize={32}
+                        barSize={practiceRange === '30' ? 10 : 32}
                       />
                     </BarChart>
                   </ResponsiveContainer>

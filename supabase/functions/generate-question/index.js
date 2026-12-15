@@ -9,13 +9,11 @@ export default {
     async (req) => {
       try {
         const {
-          interviewId,
           candidateName,
           jobRole,
           interviewType,
           difficulty,
           duration,
-          questionNumber,
         } = await req.json();
 
         const prompt = `
@@ -107,14 +105,6 @@ Return only what the interviewer should say.
           );
         }
 
-        console.log({
-          interviewId,
-          jobRole,
-          interviewType,
-          difficulty,
-          duration,
-          questionNumber,
-        });
 
         return Response.json({
           question,

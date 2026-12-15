@@ -39,7 +39,8 @@ function InterviewPage() {
     const questionNumberRef = useRef(1)
     const activeQuestionIdRef = useRef(null)
     const savingQuestionRef = useRef(false)
-    
+    const endingRef = useRef(false)
+    const interviewStartRef = useRef(Date.now())
 
     const [questionId, setQuestionId] = useState(null)
     useEffect(() => {
@@ -49,7 +50,6 @@ function InterviewPage() {
     const [interviewState, setInterviewState] = useState('ai-speaking')
     const {interviewId,jobRole,interviewType,difficulty,duration,} = location.state || {}
     const [timeLeft, setTimeLeft] = useState(Math.max(1, Number(duration) || 30) * 60)
-    const endingRef = useRef(false)
     
 
     const supabase = useMemo(
@@ -250,7 +250,7 @@ useEffect(() => {
         setQuestionId(insertedQuestion.id)
         setInterviewState('candidate-turn')
 
-        console.log('Follow-up question saved:', insertedQuestion)
+        
       } catch (error) {
         console.error('Failed to save follow-up question:', error)
       } finally {
@@ -276,7 +276,7 @@ useEffect(() => {
     sendQuestion(question)
     questionSentRef.current = true
     setInterviewState('ai-speaking')
-    console.log('Interview question sent to Gemini:', question)
+    
   } catch (error) {
     console.error('Error sending interview question:', error)
   }
@@ -328,7 +328,7 @@ async function handleEndAnswer() {
       answer_text: answerText,
     })
 
-    console.log('Successfully saved answer for question:', currentQuestionId, savedAnswer)
+    
 
     clearTranscript()
     delete answerTranscriptionRef.current[currentQuestionId]
@@ -343,7 +343,7 @@ async function handleEndAnswer() {
 }
 
 
-async function handleEndInterview() {
+async function handleEndInterview(isEarlyExit = true) {
   if (endingRef.current && timeLeft !== 0) return
 
   endingRef.current = true
@@ -352,10 +352,21 @@ async function handleEndInterview() {
     await stop()
 
     if (interviewId) {
-      const { error } = await supabase
-        .from('interviews')
-        .update({ status: 'completed' })
-        .eq('id', interviewId)
+      const elapsedMinutes = Math.max(
+        1,
+        Math.round((Date.now() - interviewStartRef.current) / 60000)
+      )
+
+      const { error } = await supabase.functions.invoke('evaluate-interview', {
+        body: {
+          interviewId,
+          jobRole,
+          interviewType,
+          difficulty,
+          isEarlyExit,
+          durationMinutes: elapsedMinutes,
+        },
+      })
 
       if (error) throw error
     }
@@ -363,6 +374,7 @@ async function handleEndInterview() {
     navigate('/dashboard')
   } catch (error) {
     console.error('Error ending interview:', error)
+    endingRef.current = false
   }
 }
 
@@ -384,11 +396,11 @@ useEffect(() => {
 useEffect(() => {
   if (timeLeft === 0 && !endingRef.current) {
     endingRef.current = true
-    void handleEndInterview()
+    void handleEndInterview(false)
   }
 }, [timeLeft])
 
-console.log('Current interview ID:', interviewId)
+
 
     return (
         <div className="min-h-screen bg-[#061126] text-[#F6FAFD]">
@@ -610,7 +622,7 @@ console.log('Current interview ID:', interviewId)
 
                     <button
                         type="button"
-                        onClick={handleEndInterview}
+                        onClick={() => handleEndInterview(true)}
                         className="flex shrink-0 items-center gap-2 rounded-lg border border-red-500/30 px-4 py-2.5 text-sm font-medium text-red-400 transition-colors duration-200 hover:bg-red-500/10"
                     >
                         <PhoneOff size={16} />

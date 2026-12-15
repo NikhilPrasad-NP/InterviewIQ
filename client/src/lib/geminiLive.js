@@ -126,23 +126,14 @@ await audioPlayer.initialize()
 
     callbacks: {
       onopen() {
-        console.log('Gemini Live connected')
+
       },
 
       onmessage(message) {
   const serverContent = message.serverContent
-  console.log('Gemini event:', {
-  inputTranscription: serverContent?.inputTranscription,
-  outputTranscription: serverContent?.outputTranscription,
-  turnComplete: serverContent?.turnComplete,
-  waitingForInput: serverContent?.waitingForInput,
-})
 
 if (serverContent?.inputTranscription) {
-  console.log(
-    'Candidate transcription details:',
-    JSON.stringify(serverContent.inputTranscription)
-  )
+  
 }
 
  // Capture the candidate's spoken answer securely.
@@ -163,7 +154,6 @@ if (serverContent?.inputTranscription) {
   }
 
   if (transcription) {
-    console.log('Candidate said:', transcription)
     onInputTranscription?.(transcription)
   }
 
@@ -174,7 +164,7 @@ if (serverContent?.inputTranscription) {
   if (outputTranscription) {
   const isNewTurn = !outputTurnStarted
 
-  console.log('Gemini said:', outputTranscription)
+  
 
   onOutputTranscription?.(outputTranscription, {
     isNewTurn,
@@ -205,7 +195,7 @@ if (serverContent?.inputTranscription) {
 
   // Detect when the AI finishes its response.
   if (turnComplete) {
-    console.log('Gemini finished speaking')
+    
     onTurnComplete?.()
     outputTurnStarted = false
   }
@@ -216,7 +206,7 @@ if (serverContent?.inputTranscription) {
       },
 
       onclose(event) {
-        console.log('Gemini Live closed:', event.reason)
+        
       },
     },
   })
