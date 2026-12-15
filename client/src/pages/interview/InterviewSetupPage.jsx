@@ -4,7 +4,7 @@ import { useAuth } from '@clerk/react'
 import { createSupabaseClient } from '@/lib/supabase'
 import { createInterview } from '@/lib/interviewService'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
-import AppSidebar from '../dashboard/AppSidebar'
+import AppSidebar from "../dashboard/AppSideBar";
 import { SidebarProvider, SidebarInset, SidebarTrigger, } from '@/components/ui/sidebar'
 
 function InterviewSetupPage() {

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { UserButton, useAuth, useUser } from '@clerk/react'
 import { Clock3, Plus, Sparkles, ClipboardList, Star, Award, Timer, Lightbulb, Brain, MessageSquareText, Building2, ChevronRight } from 'lucide-react'
-import AppSidebar from './AppSidebar'
+import AppSidebar from "./AppSideBar";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
