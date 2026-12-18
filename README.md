@@ -2,7 +2,7 @@
 
 An AI voice-enabled mock interview web application built to help users practice interviews with dynamic question generation, real-time voice interaction, and post-interview evaluation.
 
-**Live Demo:** https://interview-iq-roan-three.vercel.app
+**Live Demo:** https://interviewiq-nikhil.vercel.app/
 
 ---
 
